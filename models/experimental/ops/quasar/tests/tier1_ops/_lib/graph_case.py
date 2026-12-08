@@ -418,6 +418,9 @@ _QUASAR_OWN_CONFIG_CLASSES = {
 # Fields the mainline class has but the quasar copy does not, with the mainline default: a recorded
 # default is dropped, any other value is passed and lets the ctor reject it (no skip).
 QUASAR_CONFIG_DROPPED_FIELDS = {"MatmulMultiCoreReuseMultiCast1DProgramConfig": {"stream_in1": False}}
+# Fields the quasar copy has but the mainline class does not, with the mainline behaviour: dropped the same way
+# when the op runs on mainline (head_group_size 0 = all heads resident, the only mainline mode).
+MAINLINE_CONFIG_DROPPED_FIELDS = {"IndexerScoreProgramConfig": {"head_group_size": 0}}
 
 
 def quasar_copies_enabled() -> bool:
@@ -1076,10 +1079,10 @@ def build_config(spec, mesh_device, routed=False):
         if value is None and name in ("fused_activation", "sub_core_grids", "allowed_worker_cores"):
             continue  # optional, default None
         kwargs[name] = value
-    if routed:
-        for name, default in QUASAR_CONFIG_DROPPED_FIELDS.get(kind, {}).items():
-            if name in kwargs and kwargs[name] == default:
-                kwargs.pop(name)
+    dropped = QUASAR_CONFIG_DROPPED_FIELDS if routed else MAINLINE_CONFIG_DROPPED_FIELDS
+    for name, default in dropped.get(kind, {}).items():
+        if name in kwargs and kwargs[name] == default:
+            kwargs.pop(name)
     return _cfg_class(kind, routed)(**kwargs)
 
 
