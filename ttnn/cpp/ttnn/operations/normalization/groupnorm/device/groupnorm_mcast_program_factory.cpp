@@ -110,7 +110,8 @@ GroupNormDeviceOperation::GroupNormMcastProgramFactory::create_program_artifacts
         derive_groupnorm_interleaved_geometry(H, W, C, num_batches, num_groups, grid_size, tile_height, tile_width);
     TT_FATAL(
         geometry.num_virtual_cols > 0,
-        "No valid virtual column count for W={}, num_groups={}, grid_x={}, and tile_width={}",
+        "No valid virtual column count for C={}, W={}, num_groups={}, grid_x={}, and tile_width={}",
+        C,
         W,
         num_groups,
         grid_size.x,

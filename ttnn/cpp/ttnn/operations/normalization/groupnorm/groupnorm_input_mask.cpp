@@ -126,7 +126,16 @@ ttnn::Tensor create_group_norm_input_mask(
     DataType data_type,
     int64_t tile_height,
     int64_t tile_width,
-    int64_t rows_in_last_tile) {
+    int64_t rows_in_last_tile,
+    bool block_sharded) {
+    // Checked before the group-divisibility check in the impl, so the message names the real cause.
+    TT_FATAL(
+        num_channel % tile_width == 0 || num_cores_across_channel == 1 || block_sharded,
+        "create_group_norm_input_mask: num_channel ({}) is not a multiple of tile_width ({}), so interleaved input "
+        "needs num_cores_across_channel=1 (got {}); pass block_sharded=True for block-sharded input.",
+        num_channel,
+        tile_width,
+        num_cores_across_channel);
     return create_group_norm_input_mask_impl(
         num_channel,
         num_groups,

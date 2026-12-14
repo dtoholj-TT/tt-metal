@@ -392,12 +392,13 @@ def determine_expected_group_norm_dram_grid_size(*, device, num_channels, num_gr
     return _find_expected_dram_grid(compute_grid.x, compute_grid.y, num_channels, num_groups, input_nhw, num_batches)
 
 
-def create_group_norm_weight_bias_rm(input_tensor, num_channels, num_cores_x):
+def create_group_norm_weight_bias_rm(input_tensor, num_channels, num_cores_x, block_sharded=False):
     """Prepares a gamma/beta tensor in a padded [1,1,-1,32] format.
 
     - Splits channels into num_cores_x equal chunks
     - Pads each chunk to a multiple of 32 (tile width).
-    - For a channel count that is not a multiple of 32, pass num_cores_x=1.
+    - If the channel count is not a multiple of 32, interleaved input needs num_cores_x=1 (padding must only
+      trail the last chunk). Pass block_sharded=True for block-sharded input, which takes the channel-core count.
     - Returns a tensor reshaped to [1, 1, tiles_per_core_total, 32].
     """
     import torch
@@ -405,6 +406,10 @@ def create_group_norm_weight_bias_rm(input_tensor, num_channels, num_cores_x):
     def find_ceil_divisible_by_32(n):
         return ((n + 31) // 32) * 32
 
+    assert num_channels % 32 == 0 or num_cores_x == 1 or block_sharded, (
+        f"create_group_norm_weight_bias_rm: num_channels {num_channels} is not a multiple of 32, so interleaved "
+        f"input needs num_cores_x=1 (got {num_cores_x}); pass block_sharded=True for block-sharded input"
+    )
     values_per_chunk = num_channels // num_cores_x
     zeros_to_insert = find_ceil_divisible_by_32(values_per_chunk) - values_per_chunk
     input_tensor = input_tensor.view(-1, values_per_chunk)

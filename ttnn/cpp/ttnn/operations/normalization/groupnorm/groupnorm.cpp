@@ -316,7 +316,7 @@ Tensor group_norm(
 
     // Interleaved input with non-aligned C splits across cores only when the padded C divides into 2+ slices
     // of whole tiles and whole groups (C=40, 5 groups). Otherwise groups straddle tile edges (C=120, 8 groups of
-    // 15) and all channels would stay on one core, much slower than aligned C: rejected until #43826.
+    // 15): rejected until #43826. Only C and num_groups are checked here, so core_grid.x=1 is accepted.
     // C below one tile has nothing to split.
     if (!channels_tile_aligned && !input_tensor.is_sharded()) {
         const uint32_t tile = ttnn::types::TILE_SIZE;

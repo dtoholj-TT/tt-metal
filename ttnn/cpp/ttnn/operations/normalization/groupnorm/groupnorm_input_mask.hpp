@@ -14,6 +14,8 @@ namespace ttnn::operations::normalization {
 // Create 4D mask [1, num_groups, 32, 32*block_wt] used by group norm.
 // block_wt is computed from worst-case tile span across groups.
 // num_cores_across_channel splits groups evenly across cores (must divide num_groups).
+// If num_channel is not a multiple of tile_width, interleaved input needs num_cores_across_channel=1;
+// block_sharded=true takes the channel-core count.
 //
 // rows_in_last_tile (= logical_hw % 32) is for non-tile-aligned H*W. It appends a second set of
 // groups -- shape becomes [1, 2*num_groups, 32, 32*block_wt] -- identical to the first but with
@@ -27,7 +29,8 @@ ttnn::Tensor create_group_norm_input_mask(
     tt::tt_metal::DataType data_type = tt::tt_metal::DataType::BFLOAT16,
     int64_t tile_height = 32,
     int64_t tile_width = 32,
-    int64_t rows_in_last_tile = 0);
+    int64_t rows_in_last_tile = 0,
+    bool block_sharded = false);
 
 // [1, num_groups, tile_height, mask_width], 1.0 on rows [0, rows_valid) and 0.0 above, identical
 // per group. Multiplying the input mask by this gives the variant used on the final row-tile.

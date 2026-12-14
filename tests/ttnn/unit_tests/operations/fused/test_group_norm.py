@@ -844,7 +844,9 @@ def test_group_norm_block_sharded_row_major_non_aligned_channels_with_mask(devic
         device=device,
         memory_config=ttnn.L1_MEMORY_CONFIG,
     )
-    input_mask_tensor = ttnn.create_group_norm_input_mask(C, num_groups, channel_cores, ttnn.DataType.BFLOAT8_B)
+    input_mask_tensor = ttnn.create_group_norm_input_mask(
+        C, num_groups, channel_cores, ttnn.DataType.BFLOAT8_B, block_sharded=True
+    )
     input_mask_tensor = ttnn.to_device(input_mask_tensor, device)
 
     shard_grid = ttnn.CoreRangeSet(
@@ -2149,6 +2151,28 @@ def test_group_norm_tile_non_aligned_channels_no_mcast(device, C, num_groups, x)
     # A one-row grid with x equal to the column count gives one virtual row, so batch 1 selects the no-mcast factory.
     grid = ttnn.CoreGrid(x=x, y=1)
     _run_tile_non_aligned_group_norm(device, 1, C, num_groups, 1024, False, True, core_grid=grid)
+
+
+@pytest.mark.parametrize("C, chunks", [(40, 2), (72, 3)])
+def test_group_norm_non_aligned_channels_weight_bias_interleaved_rejects_chunking(C, chunks, expect_error):
+    # Chunking pads each chunk to a tile, which shifts later channels, so interleaved non-aligned C must be one chunk.
+    with expect_error(AssertionError, "needs num_cores_x=1"):
+        ttnn.create_group_norm_weight_bias_rm(torch.ones(C), C, chunks)
+
+
+@pytest.mark.parametrize("C, num_groups, chunks", [(40, 5, 2), (72, 9, 3)])
+def test_group_norm_non_aligned_channels_mask_interleaved_rejects_chunking(C, num_groups, chunks, expect_error):
+    # The op reads one mask for all slices of a non-aligned interleaved C; a chunked mask restarts each slice's columns.
+    with expect_error(RuntimeError, "needs num_cores_across_channel=1"):
+        ttnn.create_group_norm_input_mask(C, num_groups, chunks)
+
+
+def test_group_norm_non_aligned_channels_weight_bias_block_sharded_chunks():
+    # Block-sharded C=48 on 2 channel cores: each core's 24 channels sit in their own padded tile.
+    out = ttnn.create_group_norm_weight_bias_rm(torch.arange(48.0), 48, 2, block_sharded=True).flatten()
+    assert out.shape[0] == 64
+    assert torch.equal(out[:24], torch.arange(24.0)) and torch.equal(out[32:56], torch.arange(24.0, 48.0))
+    assert not out[24:32].any() and not out[56:].any()
 
 
 @pytest.mark.parametrize("C, num_groups", [(40, 5), (72, 9)])

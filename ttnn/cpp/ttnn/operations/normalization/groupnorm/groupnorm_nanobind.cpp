@@ -153,7 +153,8 @@ void bind_normalization_group_norm_operation(nb::module_& mod) {
            DataType data_type,
            std::int64_t tile_height,
            std::int64_t tile_width,
-           std::int64_t rows_in_last_tile) {
+           std::int64_t rows_in_last_tile,
+           bool block_sharded) {
             return create_group_norm_input_mask(
                 num_channel,
                 num_groups,
@@ -161,7 +162,8 @@ void bind_normalization_group_norm_operation(nb::module_& mod) {
                 data_type,
                 tile_height,
                 tile_width,
-                rows_in_last_tile);
+                rows_in_last_tile,
+                block_sharded);
         },
         nb::arg("num_channel"),
         nb::arg("num_groups"),
@@ -170,9 +172,13 @@ void bind_normalization_group_norm_operation(nb::module_& mod) {
         nb::arg("tile_height") = 32,
         nb::arg("tile_width") = 32,
         nb::arg("rows_in_last_tile") = 0,
+        nb::arg("block_sharded") = false,
         R"doc(
             C++ implementation of create_group_norm_input_mask.
             Returns a ttnn.Tensor of shape [1, num_groups, 32, 32*block_wt], dtype=ttnn.DataType.BFLOAT16.
+
+            If num_channel is not a multiple of tile_width, interleaved input needs num_cores_across_channel=1;
+            pass block_sharded=True for block-sharded input, which takes the channel-core count.
 
             rows_in_last_tile (= ``logical_hw % 32``) is for non-tile-aligned H*W. It appends a
             second set of groups -- shape becomes [1, 2*num_groups, 32, 32*block_wt] -- identical
